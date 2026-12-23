@@ -1,25 +1,47 @@
 import asyncio
-from local_settings import BOT_TOKEN
-
+import logging
 from aiogram import Bot, Dispatcher
+from aiogram.enums import ParseMode
+from aiogram.client.default import DefaultBotProperties
+
+from local_settings import BOT_TOKEN
+from database.session import engine, async_session_maker
+from database.base import Base
+from middlewares.db import DbSessionMiddleware
+from handlers.start import start_router
 
 
 
+
+
+# تنظیم لاگر برای دیدن اتفاقات
+logging.basicConfig(level=logging.INFO)
 
 async def main():
+    # ۱. ساخت جداول در دیتابیس (اگر هنوز ساخته نشدن)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
 
-    bot = Bot(BOT_TOKEN)
+    # ۲. راه‌اندازی بات و دیسپچر
+    bot = Bot(
+        token=BOT_TOKEN,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML)
+    )
     dp = Dispatcher()
 
-    
+    # ۳. ثبت میدل‌ور دیتابیس روی تمام پیام‌ها
+    dp.update.middleware(DbSessionMiddleware(session_pool=async_session_maker))
+
+    # ۴. رجیستر کردن روترها
+    dp.include_router(start_router)
+
+    # ۵. حذف وب‌هوک‌های قبلی و شروع Polling
     await bot.delete_webhook(drop_pending_updates=True)
-    print("********** Start **********")
-
+    print("🚀🚀🚀🚀🚀 Start 🚀🚀🚀🚀🚀")
     await dp.start_polling(bot)
-    print("********** Stop **********")
-
-
-
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except (KeyboardInterrupt, SystemExit):
+        print("🛑 ربات متوقف شد.")
