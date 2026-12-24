@@ -14,7 +14,7 @@ def get_admin_main_kb() -> ReplyKeyboardMarkup:
     """منوی اصلی برای ادمین / صاحب سالن"""
     kb = [
         [KeyboardButton(text="📅 نوبت‌های امروز"), KeyboardButton(text="⏳ درخواست‌های در انتظار")],
-        [KeyboardButton(text="⚙️ تنظیمات ساعت کاری"), KeyboardButton(text="✂️ مدیریت سرویس‌ها")],
+        [KeyboardButton(text="🕒 مدیریت ساعات کاری"), KeyboardButton(text="✂️ مدیریت سرویس‌ها")],
         [KeyboardButton(text="📍 اطلاعات سالن (آدرس/تلفن)")]
     ]
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)

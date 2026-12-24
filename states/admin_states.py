@@ -18,3 +18,8 @@ class EditServiceStates(StatesGroup):
     waiting_for_new_price = State()
 
 
+
+class WorkingHoursStates(StatesGroup):
+    waiting_for_start_time = State()
+    waiting_for_end_time = State()
+

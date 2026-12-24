@@ -1,6 +1,7 @@
 from typing import Sequence
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-from database.models import Service
+from database.models import Service, WorkingHours
+from services.working_hours_service import WEEKDAYS
 
 
 def get_profile_kb(has_profile: bool) -> InlineKeyboardMarkup:
@@ -55,3 +56,61 @@ def get_after_create_service_kb() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="📋 مشاهده لیست سرویس‌ها", callback_data="admin_service_list")]
         ]
     )
+
+
+def working_hours_main_kb(hours_list: list[WorkingHours]) -> InlineKeyboardMarkup:
+    """کیبورد لیست روزهای هفته همراه با وضعیت کنونی هر روز."""
+    # تبدیل لیست دیتابیس به دیکشنری برای دسترسی سریع بر اساس index روز
+    hours_map = {h.day_of_week: h for h in hours_list}
+
+    buttons = []
+    for day_idx, day_name in WEEKDAYS.items():
+        h = hours_map.get(day_idx)
+        if not h:
+            status = "⚪ تنظیم نشده"
+        elif h.is_day_off:
+            status = "🔴 تعطیل"
+        else:
+            status = f"🟢 {h.start_time.strftime('%H:%M')} تا {h.end_time.strftime('%H:%M')}"
+
+        text = f"{day_name}: {status}"
+        buttons.append(
+            [InlineKeyboardButton(text=text, callback_data=f"wh_day:{day_idx}")]
+        )
+
+    buttons.append(
+        [
+            InlineKeyboardButton(
+                text="⚡ تنظیم یکسان برای همه روزها", callback_data="wh_apply_all"
+            )
+        ]
+    )
+    buttons.append(
+        [InlineKeyboardButton(text="🔙 بازگشت به پنل", callback_data="wh_back_admin")]
+    )
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def day_management_kb(day_idx: int, is_day_off: bool) -> InlineKeyboardMarkup:
+    """کیبورد مدیریت یک روز مشخص: تغییر ساعت یا تغییر وضعیت تعطیلی."""
+    toggle_text = "🟢 فعال کردن روز (کاری)" if is_day_off else "🔴 تعطیل کردن این روز"
+
+    keyboard = [
+        [
+            InlineKeyboardButton(
+                text="🕒 تنظیم ساعت کاری", callback_data=f"wh_set_time:{day_idx}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text=toggle_text, callback_data=f"wh_toggle_off:{day_idx}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="🔙 بازگشت به روزها", callback_data="wh_manage_menu"
+            )
+        ],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
