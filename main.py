@@ -8,6 +8,7 @@ from local_settings import BOT_TOKEN
 from database.session import engine, async_session_maker
 from database.base import Base
 from middlewares.db import DbSessionMiddleware
+from handlers.admin_profile import admin_profile_router
 from handlers.start import start_router
 
 
@@ -33,6 +34,7 @@ async def main():
     dp.update.middleware(DbSessionMiddleware(session_pool=async_session_maker))
 
     # ۴. رجیستر کردن روترها
+    dp.include_router(admin_profile_router)
     dp.include_router(start_router)
 
     # ۵. حذف وب‌هوک‌های قبلی و شروع Polling
