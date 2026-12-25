@@ -88,3 +88,18 @@ def get_booking_confirm_kb() -> InlineKeyboardMarkup:
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_cancel_booking_kb(booking_id: int) -> InlineKeyboardMarkup:
+    """دکمه لغو نوبت برای کاربر"""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="❌ لغو این نوبت",
+                    callback_data=f"user_cancel_booking:{booking_id}"
+                )
+            ]
+        ]
+    )
+

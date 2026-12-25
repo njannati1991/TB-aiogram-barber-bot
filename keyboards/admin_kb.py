@@ -114,3 +114,15 @@ def day_management_kb(day_idx: int, is_day_off: bool) -> InlineKeyboardMarkup:
         ],
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+def get_admin_booking_action_kb(booking_id: int) -> InlineKeyboardMarkup:
+    """کیبورد تایید یا رد رزرو برای ادمین"""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✅ تایید نوبت", callback_data=f"booking_confirm:{booking_id}"),
+                InlineKeyboardButton(text="❌ رد نوبت", callback_data=f"booking_reject:{booking_id}"),
+            ]
+        ]
+    )

@@ -10,6 +10,7 @@ from local_settings import ADMIN_ID
 from database.models import User, Service
 from states.user_states import UserBookingStates
 from keyboards.main_kb import get_user_main_kb
+from keyboards.admin_kb import get_admin_booking_action_kb
 from keyboards.user_kb import (
     get_services_kb,
     get_days_kb,
@@ -294,6 +295,7 @@ async def confirm_booking(
             chat_id=ADMIN_ID,
             text=admin_text,
             parse_mode="Markdown",
+            reply_markup=get_admin_booking_action_kb(booking.id)
         )
     except Exception as e:
         print(f"Error notifying admin: {e}")

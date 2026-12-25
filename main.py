@@ -11,7 +11,9 @@ from middlewares.db import DbSessionMiddleware
 from handlers.admin_profile import admin_profile_router
 from handlers.admin_services import admin_services_router
 from handlers.admin_working_hours import admin_working_hours_router
+from handlers.admin_booking import admin_booking_router
 from handlers.user_booking import user_booking_router
+from handlers.user_bookings_management import user_bookings_mgmt_router
 from handlers.start import start_router
 
 
@@ -39,9 +41,11 @@ async def main():
     # ۴. رجیستر کردن روترها
     dp.include_router(admin_profile_router)
     dp.include_router(admin_services_router)
+    dp.include_router(admin_booking_router)
     dp.include_router(admin_working_hours_router)
 
     dp.include_router(user_booking_router)
+    dp.include_router(user_bookings_mgmt_router)
 
     dp.include_router(start_router)
 

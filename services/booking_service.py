@@ -1,8 +1,9 @@
 # services/booking_service.py
 from datetime import date, datetime, time, timedelta
-from typing import Sequence, Optional
+from typing import List, Sequence, Optional, Tuple
 from sqlalchemy import select, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from database.models import Booking, BookingStatus, WorkingHours, Service
 from utils.jalali import get_weekday_index
@@ -125,3 +126,111 @@ async def create_booking(
     await session.commit()
     await session.refresh(new_booking)
     return new_booking
+
+
+async def update_booking_status(
+    session: AsyncSession,
+    booking_id: int,
+    new_status: BookingStatus,
+) -> Optional[Booking]:
+    """تغییر وضعیت رزرو فقط در صورتی که هنوز در وضعیت PENDING باشد."""
+
+    query = (
+        select(Booking)
+        .options(
+            selectinload(Booking.user),
+            selectinload(Booking.service),
+        )
+        .where(
+            Booking.id == booking_id,
+            Booking.status == BookingStatus.PENDING,
+        )
+    )
+
+    result = await session.execute(query)
+    booking = result.scalar_one_or_none()
+
+    if not booking:
+        return None
+
+    booking.status = new_status
+
+    await session.commit()
+    await session.refresh(booking)
+
+    return booking
+
+
+
+async def get_user_active_bookings(
+    session: AsyncSession,
+    user_id: int
+) -> List[Booking]:
+    """دریافت نوبت‌های فعال و آینده کاربر به ترتیب تاریخ و ساعت"""
+    today = date.today()
+    
+    query = (
+        select(Booking)
+        .options(
+            selectinload(Booking.service),
+            selectinload(Booking.user)
+        )
+        .where(
+            Booking.user_id == user_id,
+            Booking.booking_date >= today,
+            Booking.status.in_([BookingStatus.PENDING, BookingStatus.CONFIRMED])
+        )
+        .order_by(Booking.booking_date.asc(), Booking.start_time.asc())
+    )
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
+async def cancel_user_booking(
+    session: AsyncSession,
+    booking_id: int,
+    user_id: int,
+    min_hours_before: int = 2
+) -> Tuple[bool, str, Optional[Booking]]:
+    """
+    لغو نوبت توسط کاربر.
+    قانون بیزینس: فقط تا min_hours_before ساعت قبل از موعد امکان لغو وجود دارد.
+    خروجی: (موفقیت, پیام خطا یا توضیح, آبجکت رزرو)
+    """
+    query = (
+        select(Booking)
+        .options(
+            selectinload(Booking.service),
+            selectinload(Booking.user)
+        )
+        .where(
+            Booking.id == booking_id,
+            Booking.user_id == user_id
+        )
+    )
+    result = await session.execute(query)
+    booking = result.scalar_one_or_none()
+
+    if not booking:
+        return False, "نوبت مورد نظر یافت نشد.", None
+
+    if booking.status not in [BookingStatus.PENDING, BookingStatus.CONFIRMED]:
+        return False, "این نوبت قبلاً لغو یا تعیین وضعیت شده است.", None
+
+    # بررسی قانون ۲ ساعت قبل از موعد نوبت
+    booking_datetime = datetime.combine(booking.booking_date, booking.start_time)
+    now = datetime.now()
+
+    if booking_datetime <= now:
+        return False, "زمان این نوبت گذشته است و امکان لغو وجود ندارد.", None
+
+    time_remaining = booking_datetime - now
+    if time_remaining < timedelta(hours=min_hours_before):
+        return False, f"لغو نوبت فقط تا {min_hours_before} ساعت قبل از زمان تعیین‌شده امکان‌پذیر است.", None
+
+    # اعمال تغییر وضعیت به CANCELED
+    booking.status = BookingStatus.CANCELLED
+    await session.commit()
+    await session.refresh(booking)
+
+    return True, "نوبت با موفقیت لغو شد.", booking
