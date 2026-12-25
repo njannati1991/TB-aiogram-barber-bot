@@ -301,3 +301,33 @@ async def confirm_booking(
         print(f"Error notifying admin: {e}")
 
     await callback.answer()
+
+
+
+
+from services.booking_service import get_business_profile
+
+@user_booking_router.message(F.text == "ℹ️ درباره سالن و تماس")
+async def show_about_salon(message: Message, session: AsyncSession) -> None:
+    """نمایش اطلاعات و راه‌های ارتباطی سالن به مشتری"""
+    profile = await get_business_profile(session=session)
+    
+    if not profile:
+        # مقدار پیش‌فرض اگر پروفایل هنوز توسط ادمین تنظیم نشده باشد
+        salon_name = "سالن آرایشگاه"
+        address = "هنوز ثبت نشده است."
+        phone = "ثبت نشده"
+    else:
+        salon_name = profile.name
+        address = profile.address or "ثبت نشده است."
+        phone = profile.phone or "ثبت نشده"
+
+    text = (
+        f"🏪 *{salon_name}*\n\n"
+        f"📍 *آدرس:* {address}\n"
+        f"📞 *شماره تماس:* `{phone}`\n\n"
+        f"✨ برای رزرو نوبت، از دکمه «💇‍♂️ رزرو نوبت جدید» در منوی اصلی استفاده کنید."
+    )
+
+    await message.answer(text, parse_mode="Markdown")
+

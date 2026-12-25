@@ -5,7 +5,7 @@ from sqlalchemy import select, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from database.models import Booking, BookingStatus, WorkingHours, Service
+from database.models import Booking, BookingStatus, BusinessProfile, WorkingHours, Service
 from utils.jalali import get_weekday_index
 
 
@@ -272,4 +272,11 @@ async def get_pending_bookings(session: AsyncSession) -> List[Booking]:
     )
     result = await session.execute(query)
     return list(result.scalars().all())
+
+
+
+async def get_business_profile(session: AsyncSession) -> Optional[BusinessProfile]:
+    """دریافت اطلاعات پروفایل سالن"""
+    result = await session.execute(select(BusinessProfile).limit(1))
+    return result.scalar_one_or_none()
 
