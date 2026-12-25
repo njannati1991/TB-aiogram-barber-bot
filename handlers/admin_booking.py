@@ -1,13 +1,14 @@
 # handlers/admin_bookings.py
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.models import BookingStatus
 from local_settings import ADMIN_ID
-from services.booking_service import update_booking_status
-
+from services.booking_service import update_booking_status, get_today_bookings, get_pending_bookings
+from keyboards.admin_kb import get_admin_booking_action_kb
+from utils.jalali import format_jalali_date
 
 
 admin_booking_router = Router()
@@ -155,3 +156,72 @@ async def reject_booking_by_admin(
     )
 
     await callback.answer("نوبت رد شد ❌")
+
+
+@admin_booking_router.message(F.text == "📅 نوبت‌های امروز")
+async def show_today_bookings(message: Message, session: AsyncSession) -> None:
+    """نمایش لیست نوبت‌های کاری امروز برای آرایشگر"""
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    bookings = await get_today_bookings(session=session)
+
+    if not bookings:
+        await message.answer("📅 امروز هیچ نوبت ثبت‌شده‌ای (در انتظار یا تأییدشده) ندارید.")
+        return
+
+    report = [f"📅 *برنامه نوبت‌های امروز* ({len(bookings)} نوبت):\n"]
+
+    for idx, b in enumerate(bookings, start=1):
+        status_icon = "✅" if b.status == BookingStatus.CONFIRMED else "⏳ (در انتظار)"
+        time_str = f"{b.start_time.strftime('%H:%M')} تا {b.end_time.strftime('%H:%M')}"
+        phone = b.user.phone_number or "ثبت نشده"
+
+        item = (
+            f"{idx}. {status_icon} *ساعت {time_str}*\n"
+            f"   👤 مشتری: {b.user.full_name}\n"
+            f"   📞 تماس: `{phone}`\n"
+            f"   ✂️ خدمت: {b.service.title} ({b.service.price:,} ت)\n"
+            f"   🆔 کد رزرو: #{b.id}\n"
+        )
+        report.append(item)
+
+    await message.answer("\n".join(report), parse_mode="Markdown")
+
+
+@admin_booking_router.message(F.text == "⏳ درخواست‌های در انتظار")
+async def show_pending_bookings(message: Message, session: AsyncSession) -> None:
+    """نمایش تمام رزروهایی که نیاز به تأیید یا رد ادمین دارند"""
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    pendings = await get_pending_bookings(session=session)
+
+    if not pendings:
+        await message.answer("⏳ در حال حاضر هیچ درخواست رزروی در انتظار بررسی نیست.")
+        return
+
+    await message.answer(f"⏳ *تعداد {len(pendings)} درخواست در انتظار تأیید:*\n", parse_mode="Markdown")
+
+    for b in pendings:
+        jalali_date = format_jalali_date(b.booking_date)
+        time_str = f"{b.start_time.strftime('%H:%M')} تا {b.end_time.strftime('%H:%M')}"
+        phone = b.user.phone_number or "ثبت نشده"
+
+        card = (
+            f"🆔 *کد نوبت:* #{b.id}\n"
+            f"👤 *مشتری:* {b.user.full_name}\n"
+            f"📞 *شماره تماس:* `{phone}`\n"
+            f"✂️ *خدمت:* {b.service.title}\n"
+            f"📅 *تاریخ:* {jalali_date}\n"
+            f"🕒 *زمان:* {time_str}\n"
+            f"💰 *مبلغ:* {b.service.price:,} تومان"
+        )
+
+        # ارسال هر درخواست به صورت کارت مجزا همراه با دکمه‌های تأیید و رد
+        await message.answer(
+            text=card,
+            parse_mode="Markdown",
+            reply_markup=get_admin_booking_action_kb(b.id)
+        )
+

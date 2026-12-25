@@ -234,3 +234,42 @@ async def cancel_user_booking(
     await session.refresh(booking)
 
     return True, "نوبت با موفقیت لغو شد.", booking
+
+
+async def get_today_bookings(session: AsyncSession) -> List[Booking]:
+    """دریافت تمام نوبت‌های امروز (تأییدشده و در انتظار) به ترتیب ساعت"""
+    today = date.today()
+    query = (
+        select(Booking)
+        .options(
+            selectinload(Booking.user),
+            selectinload(Booking.service)
+        )
+        .where(
+            Booking.booking_date == today,
+            Booking.status.in_([BookingStatus.CONFIRMED, BookingStatus.PENDING])
+        )
+        .order_by(Booking.start_time.asc())
+    )
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
+async def get_pending_bookings(session: AsyncSession) -> List[Booking]:
+    """دریافت تمام رزروهای در انتظار تأیید که موعدشان نگذشته است"""
+    today = date.today()
+    query = (
+        select(Booking)
+        .options(
+            selectinload(Booking.user),
+            selectinload(Booking.service)
+        )
+        .where(
+            Booking.status == BookingStatus.PENDING,
+            Booking.booking_date >= today
+        )
+        .order_by(Booking.booking_date.asc(), Booking.start_time.asc())
+    )
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
