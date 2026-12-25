@@ -126,3 +126,16 @@ def get_admin_booking_action_kb(booking_id: int) -> InlineKeyboardMarkup:
             ]
         ]
     )
+
+
+def get_booking_completion_kb(booking_id: int) -> InlineKeyboardMarkup:
+    """کیبورد ثبت حضور یا عدم حضور مشتری برای ادمین"""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✅ انجام شد", callback_data=f"booking_done:{booking_id}"),
+                InlineKeyboardButton(text="❌ عدم حضور", callback_data=f"booking_noshow:{booking_id}"),
+            ]
+        ]
+    )
+

@@ -6,8 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.models import BookingStatus
 from local_settings import ADMIN_ID
-from services.booking_service import update_booking_status, get_today_bookings, get_pending_bookings
-from keyboards.admin_kb import get_admin_booking_action_kb
+from services.booking_service import (
+    update_booking_status,
+    get_today_bookings,
+    get_pending_bookings,
+    update_booking_completion_status
+)
+from keyboards.admin_kb import get_admin_booking_action_kb, get_booking_completion_kb
 from utils.jalali import format_jalali_date
 
 
@@ -157,36 +162,39 @@ async def reject_booking_by_admin(
 
     await callback.answer("نوبت رد شد ❌")
 
-
-@admin_booking_router.message(F.text == "📅 نوبت‌های امروز")
+@admin_booking_router.message(F.text == "📅 نوبت‌های امروز", F.from_user.id == ADMIN_ID)
 async def show_today_bookings(message: Message, session: AsyncSession) -> None:
-    """نمایش لیست نوبت‌های کاری امروز برای آرایشگر"""
-    if message.from_user.id != ADMIN_ID:
-        return
-
-    bookings = await get_today_bookings(session=session)
-
+    bookings = await get_today_bookings(session)
     if not bookings:
-        await message.answer("📅 امروز هیچ نوبت ثبت‌شده‌ای (در انتظار یا تأییدشده) ندارید.")
+        await message.answer("📅 هیچ نوبتی برای امروز ثبت نشده است.")
         return
 
-    report = [f"📅 *برنامه نوبت‌های امروز* ({len(bookings)} نوبت):\n"]
+    for b in bookings:
+        status_text = {
+            BookingStatus.PENDING: "⏳ در انتظار",
+            BookingStatus.CONFIRMED: "✅ تایید شده",
+            BookingStatus.COMPLETED: "✨ انجام شده",
+            BookingStatus.CANCELLED: "🚫 لغو شده",
+            BookingStatus.NO_SHOW: "❌ عدم حضور",
+            BookingStatus.REJECTED: "❌ رد شده"
+        }.get(b.status, b.status)
 
-    for idx, b in enumerate(bookings, start=1):
-        status_icon = "✅" if b.status == BookingStatus.CONFIRMED else "⏳ (در انتظار)"
-        time_str = f"{b.start_time.strftime('%H:%M')} تا {b.end_time.strftime('%H:%M')}"
-        phone = b.user.phone_number or "ثبت نشده"
+        # استخراج نام کاربر (با fallback روی شناسه اگر نام ثبت نشده بود)
+        customer_name = b.user.full_name if (b.user and b.user.full_name) else f"کاربر {b.user_id}"
+        customer_phone = b.user.phone_number if (b.user and b.user.phone_number) else "ثبت نشده"
 
-        item = (
-            f"{idx}. {status_icon} *ساعت {time_str}*\n"
-            f"   👤 مشتری: {b.user.full_name}\n"
-            f"   📞 تماس: `{phone}`\n"
-            f"   ✂️ خدمت: {b.service.title} ({b.service.price:,} ت)\n"
-            f"   🆔 کد رزرو: #{b.id}\n"
+        text = (
+            f"📌 نوبت شماره #{b.id}\n"
+            f"👤 نام کاربر: {customer_name}\n"
+            f"📞 شماره تماس: `{customer_phone}`\n"
+            f"⏰ ساعت: {b.start_time.strftime('%H:%M')} الی {b.end_time.strftime('%H:%M')}\n"
+            f"📌 وضعیت: {status_text}"
         )
-        report.append(item)
+        
+        # اگر نوبت تایید شده باشد، دکمه‌های انجام شد/عدم حضور را نشان بده
+        kb = get_booking_completion_kb(b.id) if b.status == BookingStatus.CONFIRMED else None
+        await message.answer(text, reply_markup=kb, parse_mode="Markdown")
 
-    await message.answer("\n".join(report), parse_mode="Markdown")
 
 
 @admin_booking_router.message(F.text == "⏳ درخواست‌های در انتظار")
@@ -224,4 +232,32 @@ async def show_pending_bookings(message: Message, session: AsyncSession) -> None
             parse_mode="Markdown",
             reply_markup=get_admin_booking_action_kb(b.id)
         )
+@admin_booking_router.callback_query(F.data.startswith("booking_done:"))
+async def mark_booking_completed(callback: CallbackQuery, session: AsyncSession) -> None:
+    booking_id = int(callback.data.split(":")[1])
+    booking = await update_booking_completion_status(session, booking_id, BookingStatus.COMPLETED)
+    
+    if not booking:
+        await callback.answer("⚠️ نوبت مورد نظر یافت نشد.", show_alert=True)
+        return
+    
+    await callback.answer("✅ نوبت به عنوان «انجام شد» ثبت گردید.")
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await callback.message.reply(f"نوبت شماره #{booking_id} به عنوان ✅ *انجام شد* ثبت شد.", parse_mode="Markdown")
 
+
+@admin_booking_router.callback_query(F.data.startswith("booking_noshow:"))
+async def mark_booking_noshow(callback: CallbackQuery, session: AsyncSession) -> None:
+    booking_id = int(callback.data.split(":")[1])
+    booking = await update_booking_completion_status(session, booking_id, BookingStatus.NO_SHOW)
+    
+    if not booking:
+        await callback.answer("⚠️ نوبت مورد نظر یافت نشد.", show_alert=True)
+        return
+    
+    await callback.answer("❌ عدم حضور مشتری ثبت گردید.")
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await callback.message.reply(f"نوبت شماره #{booking_id} به عنوان ❌ *عدم حضور* ثبت شد.", parse_mode="Markdown")
+    

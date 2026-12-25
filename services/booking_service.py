@@ -280,3 +280,19 @@ async def get_business_profile(session: AsyncSession) -> Optional[BusinessProfil
     result = await session.execute(select(BusinessProfile).limit(1))
     return result.scalar_one_or_none()
 
+
+
+async def update_booking_completion_status(
+    session: AsyncSession,
+    booking_id: int,
+    new_status: BookingStatus
+) -> Optional[Booking]:
+    """تغییر وضعیت نوبت به انجام شده یا عدم حضور"""
+    booking = await session.get(Booking, booking_id)
+    if not booking:
+        return None
+    
+    booking.status = new_status
+    await session.commit()
+    await session.refresh(booking)
+    return booking
